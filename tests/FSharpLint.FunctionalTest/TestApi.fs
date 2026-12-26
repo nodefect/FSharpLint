@@ -8,6 +8,7 @@ module TestApi =
     open FSharpLint.Application.Lint
     open FSharp.Compiler.CodeAnalysis
     open FSharp.Compiler.Text
+    open FSharpLint.Framework.Configuration
     open FSharpLint.Framework.Utilities
 
     let basePath = TestContext.CurrentContext.TestDirectory </> ".." </> ".." </> ".." </> ".." </> ".."
@@ -32,6 +33,22 @@ module TestApi =
 
         /// Must be called once per process.
         let toolsPath = Ionide.ProjInfo.Init.init (DirectoryInfo <| Directory.GetCurrentDirectory())  None
+
+        let lintedProjectFiles configuration =
+            let projectPath = basePath </> "tests" </> "FSharpLint.FunctionalTest.TestedProject" </> "FSharpLint.FunctionalTest.TestedProject.NetCore"
+            let projectFile = projectPath </> "FSharpLint.FunctionalTest.TestedProject.NetCore.fsproj"
+            let lintedFiles = ResizeArray<string>()
+            let recordFile = function
+                | Starting path -> lintedFiles.Add(Path.GetRelativePath(projectPath, path))
+                | _ -> ()
+            let parameters =
+                { OptionalLintParameters.Default with
+                    Configuration = configuration
+                    ReportLinterProgress = Some recordFile }
+
+            match asyncLintProject parameters projectFile toolsPath |> Async.RunSynchronously with
+            | LintResult.Success _ -> lintedFiles
+            | LintResult.Failure err -> failwith err.Description
 
         [<Category("Performance")>]
         [<Test>]
@@ -74,25 +91,21 @@ module TestApi =
 
         [<Test>]
         member _.``Lint project skips generated files in obj but lints nested and shared sources``() =
-            let projectPath = basePath </> "tests" </> "FSharpLint.FunctionalTest.TestedProject" </> "FSharpLint.FunctionalTest.TestedProject.NetCore"
-            let projectFile = projectPath </> "FSharpLint.FunctionalTest.TestedProject.NetCore.fsproj"
-            let lintedFiles = ResizeArray<string>()
-            let recordFile = function
-                | Starting path -> lintedFiles.Add(Path.GetRelativePath(projectPath, path))
-                | _ -> ()
-            let parameters = { OptionalLintParameters.Default with ReportLinterProgress = Some recordFile }
+            let expectedFiles =
+                [| "TestHints.fs"
+                   "src" </> "Obj" </> "Parser.fs"
+                   ".." </> "Shared" </> "OBJ" </> "Parser.fs" |]
+            CollectionAssert.AreEquivalent(expectedFiles, lintedProjectFiles ConfigurationParam.Default)
 
-            let result = asyncLintProject parameters projectFile toolsPath |> Async.RunSynchronously
-
-            match result with
-            | LintResult.Success _ ->
-                let expectedFiles =
-                    [| "TestHints.fs"
-                       "src" </> "Obj" </> "Parser.fs"
-                       ".." </> "Shared" </> "OBJ" </> "Parser.fs" |]
-                CollectionAssert.AreEquivalent(expectedFiles, lintedFiles)
-            | LintResult.Failure err ->
-                Assert.True(false, string err)
+        [<TestCase("""{ "ignoreFiles": ["!*.AssemblyInfo.fs"] }""")>]
+        [<TestCase("""{ "ignoreFiles": ["*", "!*.AssemblyInfo.fs"] }""")>]
+        [<TestCase("""{ "ignoreFiles": ["!obj/", "*.AssemblyAttributes.fs"] }""")>]
+        member _.``Lint project applies ignore patterns in order after the default obj exclusion``(json:string) =
+            let objFiles =
+                lintedProjectFiles (ConfigurationParam.Configuration (parseConfig json))
+                |> Seq.filter (fun path -> path.StartsWith($"obj{Path.DirectorySeparatorChar}"))
+                |> Seq.map Path.GetFileName
+            CollectionAssert.AreEquivalent(Array.singleton "FSharpLint.FunctionalTest.TestedProject.NetCore.AssemblyInfo.fs", objFiles)
 
         [<Test>]
         member _.``Lint multi-targeted project``() =

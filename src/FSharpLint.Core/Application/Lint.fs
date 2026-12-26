@@ -455,8 +455,8 @@ module Lint =
 
                     let isIgnoredFile filePath =
                         let relativePath = Path.GetRelativePath(projectDirectory, filePath)
-                        relativePath.StartsWith(objDirectoryPrefix, StringComparison.OrdinalIgnoreCase)
-                        || IgnoreFiles.shouldFileBeIgnored configuredIgnores filePath
+                        let ignoredByDefault = relativePath.StartsWith(objDirectoryPrefix, StringComparison.OrdinalIgnoreCase)
+                        IgnoreFiles.shouldFileBeIgnoredWithDefault ignoredByDefault configuredIgnores filePath
 
                     let! parsedFiles =
                         files

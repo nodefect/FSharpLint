@@ -120,7 +120,7 @@ module IgnoreFiles =
     let private pathMatchesGlob (globs:Regex list) (path:string list) isDirectory =
         doesGlobSeqMatchPathSeq globs isDirectory path List.Empty
 
-    let shouldFileBeIgnored (ignorePaths:Ignore list) (filePath:string) =
+    let internal shouldFileBeIgnoredWithDefault ignoredByDefault (ignorePaths:Ignore list) (filePath:string) =
         let segments = filePath.Split Path.DirectorySeparatorChar |> Array.toList
 
         List.fold (fun isCurrentlyIgnored ignoreGlob ->
@@ -129,7 +129,10 @@ module IgnoreFiles =
                 when not isCurrentlyIgnored && pathMatchesGlob glob segments isDirectory -> true
             | Negate(glob, IsDirectory(isDirectory))
                 when isCurrentlyIgnored && pathMatchesGlob glob segments isDirectory -> false
-            | _ -> isCurrentlyIgnored) false ignorePaths
+            | _ -> isCurrentlyIgnored) ignoredByDefault ignorePaths
+
+    let shouldFileBeIgnored ignorePaths filePath =
+        shouldFileBeIgnoredWithDefault false ignorePaths filePath
 
 // Non-standard record field naming for config serialization.
 // fsharplint:disable RecordFieldNames

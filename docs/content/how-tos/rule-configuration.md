@@ -35,6 +35,11 @@ In the configuration file paths can be used to specify files that should be incl
 * Directories in the path must be separated using `/`
 * If the path ends with a `/` then everything inside of a matching directory shall be excluded.
 * If the path does not end with a `/` then all matching files are excluded.
+* Prefix a pattern with `!` to include matching files again. Patterns are applied in order, so the last matching pattern wins.
+
+When linting a project or solution, FSharpLint skips each project's top-level `obj/` directory by default. To lint generated `*.AssemblyInfo.fs` files while keeping other files under `obj/` excluded, use:
+
+    { "ignoreFiles": ["!*.AssemblyInfo.fs"] }
 
 
 ## <a name="ruleList"></a>Rule List
